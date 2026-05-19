@@ -4,6 +4,11 @@ const { renderGame } = require('./src/render/renderer');
 const { calculateLayout } = require('./src/render/layout');
 const { getSwipeDirection } = require('./src/input/swipe');
 const { hitDirectionControl, hitActionControl } = require('./src/ui/controls');
+const {
+  shouldAdvanceTick,
+  shouldRenderFrame,
+  shouldResizeCanvas,
+} = require('./src/runtime/frameLoop');
 
 const wxApi = typeof wx !== 'undefined' ? wx : null;
 const canvas = wxApi && wxApi.createCanvas ? wxApi.createCanvas() : null;
@@ -15,25 +20,33 @@ let lastTickAt = Date.now();
 let countdown = null;
 let layout = null;
 let historyOpen = false;
+let dirty = true;
+let cachedSize = null;
+let historyRecords = app.getHistoryRecords();
 
 function getCanvasSize() {
+  if (cachedSize) {
+    return cachedSize;
+  }
   if (wxApi && wxApi.getSystemInfoSync) {
     const info = wxApi.getSystemInfoSync();
-    return {
+    cachedSize = {
       width: info.windowWidth,
       height: info.windowHeight,
     };
+    return cachedSize;
   }
-  return {
+  cachedSize = {
     width: canvas ? canvas.width : 320,
     height: canvas ? canvas.height : 568,
   };
+  return cachedSize;
 }
 
 function render() {
   if (!ctx) return;
   const size = getCanvasSize();
-  if (canvas) {
+  if (canvas && shouldResizeCanvas({ width: canvas.width, height: canvas.height }, size)) {
     canvas.width = size.width;
     canvas.height = size.height;
   }
@@ -42,7 +55,7 @@ function render() {
     height: size.height,
     config: DEFAULT_CONFIG,
     historyOpen,
-    historyRecords: app.getHistoryRecords(),
+    historyRecords,
   });
 
   if (countdown !== null) {
@@ -71,11 +84,20 @@ function requestNextFrame(callback) {
 function loop() {
   const state = app.getState();
   const now = Date.now();
-  if (state.status === 'playing' && now - lastTickAt >= state.tickMs) {
+  let tickAdvanced = false;
+  if (shouldAdvanceTick(state, now, lastTickAt)) {
     app.step();
     lastTickAt = now;
+    tickAdvanced = true;
+    dirty = true;
+    if (app.getState().status === 'game_over') {
+      historyRecords = app.getHistoryRecords();
+    }
   }
-  render();
+  if (shouldRenderFrame({ dirty, countdown, tickAdvanced })) {
+    render();
+    dirty = false;
+  }
   requestNextFrame(loop);
 }
 
@@ -89,7 +111,9 @@ function startWithCountdown() {
       clearInterval(timer);
       countdown = null;
       app.start();
+      historyRecords = app.getHistoryRecords();
       lastTickAt = Date.now();
+      dirty = true;
       render();
       return;
     }
@@ -106,6 +130,7 @@ function handleTap(point) {
   if (historyOpen) {
     if (action === 'closeHistory') {
       historyOpen = false;
+      dirty = true;
       render();
     }
     return;
@@ -113,6 +138,7 @@ function handleTap(point) {
 
   if (action === 'history' && state.status === 'ready') {
     historyOpen = true;
+    dirty = true;
     render();
     return;
   }
@@ -124,6 +150,7 @@ function handleTap(point) {
 
   if (action === 'pause' && state.status === 'playing') {
     app.pause();
+    dirty = true;
     render();
     return;
   }
@@ -132,16 +159,20 @@ function handleTap(point) {
 
   if (direction) {
     app.direction(direction);
+    dirty = true;
     return;
   }
 
   if (point.y < DEFAULT_CONFIG.layout.headerHeight) {
     if (state.status === 'playing') {
       app.pause();
+      dirty = true;
     } else if (state.status === 'paused') {
       app.resume();
       lastTickAt = Date.now();
+      dirty = true;
     }
+    render();
     return;
   }
 
