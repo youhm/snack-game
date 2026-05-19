@@ -2,8 +2,8 @@ function shouldAdvanceTick(state, now, lastTickAt) {
   return state.status === 'playing' && now - lastTickAt >= state.tickMs;
 }
 
-function shouldRenderFrame({ dirty, countdown, tickAdvanced }) {
-  return Boolean(dirty || countdown !== null || tickAdvanced);
+function shouldRenderFrame({ dirty, countdown, tickAdvanced, idleElapsed }) {
+  return Boolean(dirty || countdown !== null || tickAdvanced || idleElapsed);
 }
 
 function shouldResizeCanvas(previousSize, nextSize) {

@@ -23,6 +23,8 @@ let historyOpen = false;
 let dirty = true;
 let cachedSize = null;
 let historyRecords = app.getHistoryRecords();
+let lastRenderAt = 0;
+const IDLE_RENDER_MS = 500;
 
 function getCanvasSize() {
   if (cachedSize) {
@@ -61,6 +63,7 @@ function render() {
   if (countdown !== null) {
     drawCountdown(ctx, size.width, size.height, countdown);
   }
+  lastRenderAt = Date.now();
 }
 
 function drawCountdown(context, width, height, value) {
@@ -94,7 +97,8 @@ function loop() {
       historyRecords = app.getHistoryRecords();
     }
   }
-  if (shouldRenderFrame({ dirty, countdown, tickAdvanced })) {
+  const idleElapsed = now - lastRenderAt >= IDLE_RENDER_MS;
+  if (shouldRenderFrame({ dirty, countdown, tickAdvanced, idleElapsed })) {
     render();
     dirty = false;
   }
@@ -212,5 +216,4 @@ if (wxApi) {
   }
 }
 
-render();
-loop();
+requestNextFrame(loop);

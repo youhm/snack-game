@@ -19,6 +19,7 @@ test('frame loop renders only when dirty, countdown is active, or tick advanced'
   assert.equal(shouldRenderFrame({ dirty: true, countdown: null, tickAdvanced: false }), true);
   assert.equal(shouldRenderFrame({ dirty: false, countdown: 2, tickAdvanced: false }), true);
   assert.equal(shouldRenderFrame({ dirty: false, countdown: null, tickAdvanced: true }), true);
+  assert.equal(shouldRenderFrame({ dirty: false, countdown: null, tickAdvanced: false, idleElapsed: true }), true);
 });
 
 test('canvas resize is skipped when viewport size is unchanged', () => {
